@@ -171,7 +171,10 @@ checkout, in the Steam app, the website, or on your phone, since the cart belong
 - **Hints everywhere.** Hover any button, badge, filter or tag to see what it does (on a phone or tablet, press and
   hold it; tap a ? for help). The basket button shows how its total is made up.
 - **Edit your taste.** In For you, drag a tag from Tags onto “Your taste” to add it, or drag one of your taste's
-  tags back onto Tags (or click its ×) to remove it. You can also type a tag into “Add a tag”. Removed tags can be
+  tags back onto Tags (or click its ×) to remove it. You can also type a tag into “Add a tag”. Tags you add count
+  as much as your strongest ones. Any tag can be removed, one at a time: nothing takes its place, and it stays
+  removed after refreshes and rebuilds. **Remove all** stops using your library for Your taste altogether, so
+  For you ranks only by the tags you add, until you choose **Use my library again**. Removed tags can be
   restored with a click, Reset undoes every change, and the ? next to “Your taste” explains it all on hover.
   Paired with the Windows app, your edits are shared: change them on either side and the other follows.
 

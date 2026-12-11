@@ -15,9 +15,12 @@ const T = 1_790_000_000_000;
 
 test("the most recent taste edit wins", () => {
   const older = { added: [RETRO], removed: [], at: T };
-  const newer = { added: [BOOMER], removed: [RETRO], at: T + 1000 };
+  const newer = { added: [BOOMER], removed: [RETRO], cleared: false, at: T + 1000 };
   assert.deepEqual(Sharing.mergeTasteTags(older, newer), newer);
   assert.deepEqual(Sharing.mergeTasteTags(newer, older), newer);
+  const removeAll = { added: [], removed: [], cleared: true, at: T + 2000 };
+  assert.equal(Sharing.mergeTasteTags(newer, removeAll).cleared, true, "a later Remove all wins");
+  assert.equal(Sharing.mergeTasteTags(removeAll, newer, { combine: true }).cleared, true, "and survives pairing");
 });
 
 test("when devices first pair, both sides' edits are kept (added beats removed)", () => {
@@ -30,8 +33,8 @@ test("when devices first pair, both sides' edits are kept (added beats removed)"
 });
 
 test("odd input is cleaned, and missing edits count as none", () => {
-  assert.deepEqual(Sharing.cleanTasteTags(null), { added: [], removed: [], at: 0 });
-  assert.deepEqual(Sharing.cleanTasteTags({ added: [1, "2", -1, 1], removed: "x", at: "5" }), { added: [1, 2], removed: [], at: 5 });
+  assert.deepEqual(Sharing.cleanTasteTags(null), { added: [], removed: [], cleared: false, at: 0 });
+  assert.deepEqual(Sharing.cleanTasteTags({ added: [1, "2", -1, 1], removed: "x", cleared: "yes", at: "5" }), { added: [1, 2], removed: [], cleared: false, at: 5 });
   assert.ok(Sharing.sameTasteTags({ added: [1], removed: [] }, { added: [1], removed: [], at: 0 }));
 });
 

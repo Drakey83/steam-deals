@@ -96,6 +96,9 @@ applies, are in `src/shared/sharing.js` (the website build copies it to `web/api
   while a tab is being used or after a change, every 2 min when nobody is around, "I'm here" every 10 min. Each
   side also compares with the relay once at launch, so a change that didn't get out is sent then.
 - Apps before 1.15 write only Your taste edits; the relay keeps the rest of the document for them.
+- **Your taste edits** (`tasteTags`): `added`, `removed` (up to 200 each) and `cleared` ("Remove all": the
+  library is ignored). Shown tags are the library's top 12 minus removed (never refilled) plus added; ranking
+  still uses the rest of the library, except removed tags. Added tags lift as much as the strongest learned tag.
 - **Out of free usage.** When Upstash's monthly limit is reached, `_lib/redis.js` turns its error into
   `over_limit` (and stops asking Upstash for 10 minutes); every device then checks only every 30 minutes (other
   relay failures: 10 s, doubling, up to 5 min) and its basket says syncing is paused. Each device keeps working

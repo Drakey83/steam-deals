@@ -7,7 +7,7 @@ import { PHONE } from "../lib/platform.js";
 import { patchSettings, state, tagName, tasteModel, viewMode } from "../state.js";
 import { rebuildTaste } from "../data.js";
 import { signInFromBrowse } from "./account.js";
-import { TASTE_HELP, addTagInput, addToTaste, dragTag, removeFromTaste, resetTasteEdits, restoreToTaste, tagDropZone } from "./taste-tags.js";
+import { TASTE_HELP, addTagInput, addToTaste, dragTag, removeAllFromTaste, removeFromTaste, resetTasteEdits, restoreToTaste, tagDropZone, useLibraryForTaste } from "./taste-tags.js";
 
 export function renderForYouHead() {
   const host = $("#foryou-head");
@@ -62,27 +62,42 @@ export function renderForYouHead() {
         el("div", { class: "spacer" }), toggle)));
     return;
   }
-  const basis = `Learned from ${fmtInt(t.basedOn)} of your ${fmtInt(t.libraryCount)} games${t.hasPlaytime ? ", weighted by hours played" : ""}. It re-learns from your playtime every time the app refreshes.`;
+  const basis = model?.cleared
+    ? "Your library isn't used for Your taste (you chose Remove all). Use my library again to learn from it."
+    : `Learned from ${fmtInt(t.basedOn)} of your ${fmtInt(t.libraryCount)} games${t.hasPlaytime ? ", weighted by hours played" : ""}. It re-learns from your playtime every time the app refreshes.`;
   const anchors = t.anchors || [];
   const top = anchors.slice(0, 3).map((a) => (a.hours ? `${a.name} (${fmtInt(Math.round(a.hours))} h)` : a.name)).join(" · ");
   const lately = anchors.filter((a) => a.recent > 0).sort((a, b) => b.recent - a.recent).slice(0, 3).map((a) => a.name).join(" · ");
-  const edited = model && (model.added.size || model.removed.size);
-  const removed = [...(model?.removed || [])].map((id) => el("button", {
+  const cleared = Boolean(model?.cleared);
+  const edited = model && (model.added.size || model.removed.size || cleared);
+  // After "Remove all" the individually removed tags don't matter (nothing learned counts), so they aren't listed.
+  const removed = (cleared ? [] : [...(model?.removed || [])]).map((id) => el("button", {
     class: "chip chip-sm taste-removed",
     title: `You removed ${tagName(id)} from your taste. Click to put it back.`,
     onclick: () => restoreToTaste(id),
   }, el("span", { "aria-hidden": "true" }, "↺ "), tagName(id)));
+  const empty = cleared || model?.removed.size
+    ? el("span", { class: "muted" }, cleared
+        ? "You removed everything. For you ranks only by tags you add: drag them here from Tags, or type one in “Add a tag”."
+        : "You removed every tag shown. For you still uses the rest of what your library taught; add tags here, or Remove all to stop using your library.")
+    : el("span", { class: "muted" }, "Not enough tagged games to find a pattern yet. Drag tags here from Tags, or add one.");
   const zone = tagDropZone(el("div", { class: "tags-wrap taste-drop", "data-drop-hint": "Drop here to add it to your taste" },
-    chips.length ? chips : el("span", { class: "muted" }, "Not enough tagged games to find a pattern yet. Drag tags here from Tags, or add one.")), "sidebar", addToTaste);
+    chips.length ? chips : empty), "sidebar", addToTaste);
+  const allButton = cleared
+    ? el("button", { class: "btn btn-ghost btn-sm", title: "Learn Your taste from your library again (tags you added stay)", onclick: useLibraryForTaste }, "Use my library again")
+    : chips.length
+      ? el("button", { class: "btn btn-ghost btn-sm", title: "Take every tag out of Your taste, including everything learned from your library. Stays that way on every device, after refreshes and rebuilds.", onclick: removeAllFromTaste }, "Remove all")
+      : null;
   host.append(el("div", { class: "fy-head" },
     el("div", { class: "fy-row" }, title, el("div", { class: "spacer" }),
       addTagInput(),
+      allButton,
       edited ? el("button", { class: "btn btn-ghost btn-sm", title: "Undo every tag you added or removed by hand", onclick: resetTasteEdits }, "Reset") : null,
       el("button", { class: "btn btn-ghost btn-sm", title: "Re-read your library and playtime now", html: `${ICON.refresh}<span>Rebuild</span>`, onclick: rebuildTaste }),
       toggle),
     zone,
     removed.length ? el("div", { class: "taste-removed-row" }, el("span", { class: "muted small" }, "Removed:"), removed) : null,
-    el("div", { class: "muted fy-basis" }, basis, top ? ` Most played: ${top}.` : "", lately ? ` Lately: ${lately}.` : ""),
+    el("div", { class: "muted fy-basis" }, basis, !cleared && top ? ` Most played: ${top}.` : "", !cleared && lately ? ` Lately: ${lately}.` : ""),
   ));
 }
 

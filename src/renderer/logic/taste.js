@@ -18,22 +18,23 @@ const LIFT_FLOOR = LIFT_MIN - 4;
 // dismissed games as in the catalog (Singleplayer…) are untouched.
 const DISMISS_STRENGTH = 1;
 const DISMISS_FULL_AFTER = 2;
-// Tags the person put in or took out of "Your taste" by hand. An added tag counts like a strong learned taste
-// (well above most, below the very top); a removed one stops pushing games up but isn't held against them
-// (dismissals still can). Hand edits beat what the library implies.
-export const ADDED_LIFT = 2;
-export const MAX_TASTE_EDITS = 60;
+// Tags the person put in or took out of "Your taste" by hand. An added tag counts as much as the strongest learned
+// taste can, so every tag the person adds weighs fully in For you; a removed one stops pushing games up but isn't held against them
+// (dismissals still can). Hand edits beat what the library implies. "Remove all" (cleared) switches off everything
+// the library taught: Your taste is then only the tags added by hand, until the person uses their library again.
+export const ADDED_LIFT = LIFT_MAX;
+export const MAX_TASTE_EDITS = 200; // removals are kept this many deep, so removing tag after tag sticks
 const TOP_TAGS = 12;
 
 const tagIds = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASTE_EDITS);
 
-/** settings.tasteTags → { added:[tagid], removed:[tagid] } (anything odd dropped). */
-export const normalizeTasteEdits = (e) => ({ added: tagIds(e?.added), removed: tagIds(e?.removed) });
+/** settings.tasteTags → { added:[tagid], removed:[tagid], cleared } (anything odd dropped). */
+export const normalizeTasteEdits = (e) => ({ added: tagIds(e?.added), removed: tagIds(e?.removed), cleared: e?.cleared === true });
 
 /** Put a tag in "Your taste" (and take it off the removed list). */
 export function addTasteTag(edits, id) {
   const e = normalizeTasteEdits(edits);
-  return { added: e.added.includes(id) ? e.added : [...e.added, id].slice(-MAX_TASTE_EDITS), removed: e.removed.filter((x) => x !== id) };
+  return { added: e.added.includes(id) ? e.added : [...e.added, id].slice(-MAX_TASTE_EDITS), removed: e.removed.filter((x) => x !== id), cleared: e.cleared };
 }
 
 /**
@@ -44,13 +45,22 @@ export function removeTasteTag(edits, id, learned) {
   const e = normalizeTasteEdits(edits);
   const added = e.added.filter((x) => x !== id);
   const removed = learned && !e.removed.includes(id) ? [...e.removed, id].slice(-MAX_TASTE_EDITS) : e.removed;
-  return { added, removed };
+  return { added, removed, cleared: e.cleared };
 }
 
 /** Undo a removal: the tag counts as the library says again. */
 export function restoreTasteTag(edits, id) {
   const e = normalizeTasteEdits(edits);
-  return { added: e.added, removed: e.removed.filter((x) => x !== id) };
+  return { added: e.added, removed: e.removed.filter((x) => x !== id), cleared: e.cleared };
+}
+
+/** "Remove all": nothing learned from the library counts, and the hand-added tags go too. */
+export const clearTaste = () => ({ added: [], removed: [], cleared: true });
+
+/** Back from "Remove all": the library counts again (tags added since stay). */
+export function useLibraryAgain(edits) {
+  const e = normalizeTasteEdits(edits);
+  return { added: e.added, removed: e.removed, cleared: false };
 }
 
 /**
@@ -58,7 +68,8 @@ export function restoreTasteTag(edits, id) {
  * @param {object[]} deals  the scanned items (their tag weights form the baseline)
  * @param {object[]} [dismissed]  "Not interested" entries (logic/dismiss.js); their distinctive tags count against
  * @param {{added?:number[], removed?:number[]}} [edits]  tags put in or taken out of "Your taste" by hand
- * @returns model with raw(), contributions(), similar(), topTags (after edits) and learnedTags (before), or null
+ * @returns model with raw(), contributions(), similar(), topTags (after edits), learnedTags (before) and learnedAll
+ *   (every tag the library lifts), or null
  */
 export function buildTasteModel(taste, deals, dismissed = [], edits = {}) {
   if (!taste || !taste.affinity) return null;
@@ -66,6 +77,7 @@ export function buildTasteModel(taste, deals, dismissed = [], edits = {}) {
   for (const d of deals) for (const tg of d.tags || []) base.set(tg.id, (base.get(tg.id) || 0) + tg.w);
   const n = deals.length || 1;
 
+  const { added, removed, cleared } = normalizeTasteEdits(edits);
   const neg = negativeProfile(dismissed);
   const confidence = Math.min(1, dismissed.length / DISMISS_FULL_AFTER);
   const lift = new Map();
@@ -75,24 +87,28 @@ export function buildTasteModel(taste, deals, dismissed = [], edits = {}) {
     const liked = Math.log2(((taste.affinity[id] || 0) + EPS) / b);
     const d = neg.get(id);
     const disliked = d ? d.share * Math.max(0, Math.min(4, Math.log2((d.weight + EPS) / b))) : 0;
-    const fromLibrary = Math.max(LIFT_MIN, Math.min(LIFT_MAX, liked));
+    // "Remove all": the library says nothing, for or against; only Not interested still pushes tags down.
+    const fromLibrary = cleared ? 0 : Math.max(LIFT_MIN, Math.min(LIFT_MAX, liked));
     lift.set(id, Math.max(LIFT_FLOOR, fromLibrary - DISMISS_STRENGTH * confidence * disliked));
   }
 
-  const signature = () => Object.entries(taste.affinity)
+  const ranked = Object.entries(taste.affinity)
     .map(([id, a]) => ({ id: Number(id), score: a * Math.max(0, lift.get(Number(id)) ?? 0) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, TOP_TAGS)
     .map((x) => x.id);
-  const learnedTags = signature(); // what the library alone says, before hand edits
+  const learnedAll = new Set(ranked); // every tag the library alone lifts, before hand edits
+  const learnedTags = ranked.slice(0, TOP_TAGS); // the ones it shows
 
-  const { added, removed } = normalizeTasteEdits(edits);
+  // Shown: the library's top tags minus the ones removed, plus the ones added. A removed tag's place isn't refilled,
+  // so removing them one by one empties the list. For you still uses everything else the library taught; a removed
+  // tag just stops lifting games (it can still count against, as the library or Not interested say).
+  const addedSet = new Set(added);
+  const removedSet = new Set(removed);
+  const learnedKept = learnedTags.filter((id) => !removedSet.has(id) && !addedSet.has(id));
   for (const id of removed) lift.set(id, Math.min(0, lift.get(id) ?? 0));
   for (const id of added) lift.set(id, Math.max(ADDED_LIFT, lift.get(id) ?? 0));
-  const addedSet = new Set(added);
-  const learnedKept = signature().filter((id) => !addedSet.has(id));
-  const topTags = [...added, ...learnedKept].slice(0, Math.max(TOP_TAGS, added.length));
+  const topTags = [...added, ...learnedKept];
 
   const anchorVecs = (taste.anchors || []).map((a) => {
     const m = new Map(a.tags.map((tg) => [tg.id, tg.w]));
@@ -105,14 +121,19 @@ export function buildTasteModel(taste, deals, dismissed = [], edits = {}) {
     lift,
     topTags,
     learnedTags,
+    // Any tag the library taught, shown or not: when one is removed another takes its place, and that one must be
+    // removable too (it's remembered as removed, like the first).
+    learnedAll,
     added: addedSet,
     removed: new Set(removed),
+    cleared,
     /** How strongly a game's tags line up with the person's taste (unbounded; ranking z-scores it). */
     raw: (d) => (d.tags || []).reduce((s, tg) => s + tg.w * (lift.get(tg.id) ?? 0), 0),
     /** Each tag's share of raw(), strongest first. */
     contributions: (d) => (d.tags || []).map((tg) => ({ id: tg.id, v: tg.w * (lift.get(tg.id) ?? 0) })).sort((a, b) => b.v - a.v),
     /** The owned games this one most resembles ("because you played …"). */
     similar: (d, k = 2) => {
+      if (cleared) return []; // the library isn't used ("Remove all")
       const dn = Math.sqrt((d.tags || []).reduce((s, tg) => s + tg.w * tg.w, 0)) || 1;
       return anchorVecs
         .map((a) => ({ name: a.name, hours: a.hours, appid: a.appid, sim: (d.tags || []).reduce((s, tg) => s + tg.w * (a.m.get(tg.id) || 0), 0) / (dn * a.norm) }))

@@ -81,16 +81,18 @@ const withoutWebAlerts = (list) => (list || []).filter((a) => !isWebAlert(a));
 // settings.tasteTags = { added:[tagid], removed:[tagid], at } (logic/taste.js reads added/removed). The most
 // recent change wins. When two devices first pair, nothing is thrown away: both sides' edits are combined
 // (a tag added on either side counts as added).
-const tasteIds = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 60);
-const cleanTasteTags = (t) => ({ added: tasteIds(t?.added), removed: tasteIds(t?.removed), at: Math.max(0, Number(t?.at) || 0) });
+// cleared: "Remove all", nothing learned from the library counts (renderer/logic/taste.js).
+const MAX_TASTE_EDITS = 200;
+const tasteIds = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASTE_EDITS);
+const cleanTasteTags = (t) => ({ added: tasteIds(t?.added), removed: tasteIds(t?.removed), cleared: t?.cleared === true, at: Math.max(0, Number(t?.at) || 0) });
 
 function mergeTasteTags(local, remote, { combine = false } = {}) {
   const a = cleanTasteTags(local);
   const b = cleanTasteTags(remote);
   if (!combine && a.at !== b.at) return a.at > b.at ? a : b;
-  const added = [...new Set([...a.added, ...b.added])].slice(0, 60);
-  const removed = [...new Set([...a.removed, ...b.removed])].filter((id) => !added.includes(id)).slice(0, 60);
-  return { added, removed, at: Math.max(a.at, b.at) };
+  const added = [...new Set([...a.added, ...b.added])].slice(0, MAX_TASTE_EDITS);
+  const removed = [...new Set([...a.removed, ...b.removed])].filter((id) => !added.includes(id)).slice(0, MAX_TASTE_EDITS);
+  return { added, removed, cleared: (a.at >= b.at ? a : b).cleared, at: Math.max(a.at, b.at) };
 }
 const sameTasteTags = (a, b) => JSON.stringify(cleanTasteTags(a)) === JSON.stringify(cleanTasteTags(b));
 

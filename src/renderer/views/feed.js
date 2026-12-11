@@ -171,11 +171,12 @@ function card(d, rank) {
   const ring = personal
     ? el("div", { class: "ring match", style: { "--p": Math.round(d.match) }, title: `${Math.round(d.match)}% match with your taste, mixed with a deal score of ${d.score.toFixed(1)}. #${rank} in this list.` }, el("span", { class: "num" }, `${Math.round(d.match)}%`))
     : el("div", { class: "ring", style: { "--p": Math.round(d.score) }, title: `Deal score ${d.score.toFixed(1)} out of 100: discount, review rating and popularity combined. #${rank} in this list. Change the mix with Score weights.` }, el("span", { class: "num" }, Math.round(d.score)));
-  const because = personal
+  const liked = personal && !similar.length ? model.contributions(d).filter((c) => c.v > 0).slice(0, 2).map((c) => tagName(c.id)) : [];
+  const because = personal && (similar.length || liked.length || !model.cleared)
     ? el("div", { class: "because", title: similar.map((x) => x.name).join(", ") },
         similar.length
           ? ["Because you played ", el("b", {}, similar.map((x) => x.name).join(" · "))]
-          : ["Matches your taste in ", el("b", {}, model.contributions(d).filter((c) => c.v > 0).slice(0, 2).map((c) => tagName(c.id)).join(" · ") || "these tags")])
+          : ["Matches your taste in ", el("b", {}, liked.join(" · ") || "these tags")])
     : null;
   // A div with button semantics, not a <button>: the card contains its own basket button, and
   // nested buttons are invalid HTML with inconsistent focus and scroll behaviour.

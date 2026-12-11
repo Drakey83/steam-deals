@@ -2,7 +2,7 @@
 // taste's tags back onto Tags (or click its ×) to remove it, restore removed ones, or type a tag to add it
 // (phones and keyboards can't drag). The rules live in logic/taste.js; saving goes through settings.tasteTags.
 import { el } from "../lib/dom.js";
-import { addTasteTag, normalizeTasteEdits, removeTasteTag, restoreTasteTag } from "../logic/taste.js";
+import { addTasteTag, clearTaste, normalizeTasteEdits, removeTasteTag, restoreTasteTag, useLibraryAgain } from "../logic/taste.js";
 import { patchSettings, state, tagName, tasteEdits, tasteModel } from "../state.js";
 import { toast } from "../ui/toast.js";
 
@@ -11,9 +11,10 @@ const FROM_SIDEBAR = "application/x-steamdeals-tag-sidebar";
 const FROM_TASTE = "application/x-steamdeals-tag-taste";
 
 export const TASTE_HELP =
-  "Your taste is the set of tags For you ranks by. It's learned from your library and playtime, and you can change it:\n" +
-  "• Add a tag: drag it from Tags (left) onto this panel, or type it in “Add a tag”.\n" +
-  "• Remove a tag: drag it onto Tags, or click its ×. Removed tags stop lifting games, and stay out after a rebuild.\n" +
+  "Your taste is the tags For you ranks by, strongest first. It's learned from your library and playtime, and you can change it:\n" +
+  "• Add a tag: drag it from Tags (left) onto this panel, or type it in “Add a tag”. Tags you add count as much as your strongest ones.\n" +
+  "• Remove a tag: drag it onto Tags, or click its ×. It's gone for good (no other tag takes its place in the list): it stops lifting games, and stays out after refreshes and rebuilds. For you still uses the rest of what your library taught.\n" +
+  "• Remove all: nothing learned from your library counts any more; Your taste is only the tags you add. It stays that way on every device, after refreshes and rebuilds, until you choose Use my library again.\n" +
   "• Changed your mind: click a removed tag to restore it, or Reset to go back to what was learned.";
 
 export const SIDEBAR_TAG_HINT = "Drag onto Your taste (in For you) to add it to your taste.";
@@ -32,13 +33,23 @@ export function addToTaste(id) {
 
 export function removeFromTaste(id) {
   const before = normalizeTasteEdits(tasteEdits());
-  const learned = Boolean(tasteModel()?.learnedTags.includes(id));
+  const learned = Boolean(tasteModel()?.learnedAll.has(id)); // any taught tag, not just the first ones shown
   save(removeTasteTag(before, id, learned), `Removed ${tagName(id)} from your taste.`, before);
 }
 
 export function restoreToTaste(id) {
   const before = normalizeTasteEdits(tasteEdits());
   save(restoreTasteTag(before, id), `${tagName(id)} is back in your taste.`, before);
+}
+
+export function removeAllFromTaste() {
+  const before = normalizeTasteEdits(tasteEdits());
+  save(clearTaste(), "Removed everything from your taste. For you now ranks only by tags you add.", before);
+}
+
+export function useLibraryForTaste() {
+  const before = normalizeTasteEdits(tasteEdits());
+  save(useLibraryAgain(before), "Your library counts again: Your taste is learned from it, with your edits.", before);
 }
 
 export function resetTasteEdits() {

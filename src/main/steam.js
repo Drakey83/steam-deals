@@ -212,13 +212,60 @@ function isSteamId64(value) {
 
 /**
  * Short-lived Web API token for the signed-in store session. Lets IPlayerService answer for the
- * user's own account (including playtime) without an API key. `fetchImpl` must carry the store cookies.
+ * user's own account (including playtime) without an API key, and the cart calls work. `fetchImpl` must carry the
+ * store cookies.
+ *
+ * Steam retired pointssummary/ajaxgetasyncconfig around the end of 2026 (it now redirects to the front page). The
+ * same kind of token (a JWT for the account, audience web:store, about a day long, renewed with the session) is in
+ * the store's steamLoginSecure cookie as "<steamid>||<token>": `cookieToken` is that token, read by the caller
+ * from the session (verified against IAccountCartService 2027-01-02). The old address and the store page's
+ * #application_config are still tried after it.
  */
-async function fetchWebApiToken({ fetchImpl, signal }) {
-  const res = await fetchJSON(`${STORE}/pointssummary/ajaxgetasyncconfig`, { fetchImpl, signal, retries: 1 });
-  const token = res?.data?.webapi_token;
-  if (typeof token !== "string" || !token) throw new SteamError("The store session did not provide a token", null, "no_token");
-  return token;
+async function fetchWebApiToken({ fetchImpl, signal, cookieToken = null }) {
+  if (looksLikeToken(cookieToken) && !tokenExpired(cookieToken)) return cookieToken;
+  let firstError = null;
+  try {
+    const res = await fetchJSON(`${STORE}/pointssummary/ajaxgetasyncconfig`, { fetchImpl, signal, retries: 1 });
+    const token = res?.data?.webapi_token;
+    if (typeof token === "string" && token) return token;
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    firstError = err;
+  }
+  for (const page of [`${STORE}/`, `${STORE}/points/shop`]) {
+    const token = tokenFromStorePage(await fetchText(page, { fetchImpl, signal }).catch(() => ""));
+    if (token) return token;
+  }
+  throw new SteamError(`The store session did not provide a token${firstError ? ` (${firstError.message})` : ""}`, null, "no_token");
+}
+
+const unescapeAttr = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const looksLikeToken = (t) => typeof t === "string" && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t);
+/** A token whose expiry (exp, seconds) is within a minute, or unreadable. */
+function tokenExpired(t) {
+  try {
+    const exp = JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString("utf8"))?.exp;
+    return !exp || exp * 1000 < Date.now() + 60000;
+  } catch {
+    return true;
+  }
+}
+
+/** The Web API token on a signed-in store page (null when the page has none, e.g. signed out). */
+function tokenFromStorePage(html) {
+  const config = /<div[^>]*id="application_config"[^>]*>/i.exec(html || "")?.[0];
+  if (!config) return null;
+  const attr = (name) => {
+    const m = new RegExp(`data-${name}="([^"]*)"`).exec(config);
+    if (!m) return null;
+    try {
+      return JSON.parse(unescapeAttr(m[1]));
+    } catch {
+      return null;
+    }
+  };
+  const candidates = [attr("store_user_config")?.webapi_token, attr("loyalty_webapi_token"), attr("userinfo")?.webapi_token];
+  return candidates.find(looksLikeToken) || null;
 }
 
 /** Owned games with playtime, via an access token (store session) or an API key. */
@@ -391,6 +438,7 @@ module.exports = {
   fetchWishlist,
   fetchOwnedWithKey,
   fetchWebApiToken,
+  tokenFromStorePage,
   fetchStoreCountry,
   lookupItems,
   getCart,

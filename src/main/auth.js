@@ -164,4 +164,11 @@ async function signOut() {
   await ses.clearCache().catch(() => {});
 }
 
-module.exports = { PARTITION, steamSession, sessionFetch, readSteamId, signIn, signOut, keepAlive };
+/** The Web API token inside the store's steamLoginSecure cookie ("<steamid>||<token>"), or null (steam.js). */
+async function storeToken() {
+  const [c] = await steamSession().cookies.get({ url: "https://store.steampowered.com", name: "steamLoginSecure" });
+  const token = c ? decodeURIComponent(c.value).split("||")[1] : null;
+  return token || null;
+}
+
+module.exports = { PARTITION, steamSession, sessionFetch, readSteamId, signIn, signOut, keepAlive, storeToken };

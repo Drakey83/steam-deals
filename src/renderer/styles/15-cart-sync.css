@@ -95,3 +95,12 @@
 .row-toggle.disabled .toggle {
   cursor: not-allowed;
 }
+/* "Needs Steam sign-in" is a button: click to sign in again (app) or to read how (website). */
+.cart-badge-action {
+  cursor: pointer;
+  font-family: inherit;
+}
+.cart-badge-action:hover {
+  filter: brightness(1.2);
+  text-decoration: underline;
+}

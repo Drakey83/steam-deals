@@ -10,7 +10,7 @@ const { sendToUI } = require("./runtime");
 const { SITE } = require("./site");
 const steam = require("./steam");
 
-const RETRY_MS = 10 * 60000; // if the site or Steam didn't answer, try again later
+const RETRY_MS = 3 * 60000; // if the site or Steam didn't answer, try again soon
 let retryTimer = null;
 let linking = null;
 
@@ -44,8 +44,13 @@ function linkAccount() {
       settings.update({ pairId, pairVia: "account", basketRev: 0, alertsRev: 0, prefsRev: 0 });
       await sync.afterPaired();
       sendToUI("sync:status", sync.status());
+      sendToUI("cart:status", { linkError: null });
       return { linked: true, already: false };
     } catch (err) {
+      // Said out loud (log and the basket's sync line), not just retried: a silent failure looked like "waiting
+      // for Steam sign-in on your PC" on every other device with no clue why.
+      console.log(`[account-sync] couldn't join the account's channel: ${err.message}`);
+      sendToUI("cart:status", { linkError: err.message });
       retryTimer = setTimeout(linkAccount, RETRY_MS);
       return { linked: false, error: err.message };
     } finally {

@@ -35,7 +35,7 @@ function userData(steamid) {
 
 /** A Web API token for the signed-in account (used for playtime and the cart). */
 function webApiToken() {
-  return withRenewal(() => steam.fetchWebApiToken({ fetchImpl: auth.sessionFetch }));
+  return withRenewal(async () => steam.fetchWebApiToken({ fetchImpl: auth.sessionFetch, cookieToken: await auth.storeToken().catch(() => null) }));
 }
 
 let storeCountry = null;

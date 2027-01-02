@@ -1,7 +1,7 @@
 // Signing in and out from inside the app, and the account chip + menu in the top bar.
 import { $, el } from "../lib/dom.js";
 import { ICON } from "../lib/icons.js";
-import { api } from "../lib/platform.js";
+import { api, isWeb } from "../lib/platform.js";
 import { emptyLibrary, state } from "../state.js";
 import { loadAll, refreshLibrary } from "../data.js";
 import { go } from "../router.js";
@@ -72,6 +72,8 @@ function menuItems() {
           el("div", {}, el("div", { style: { fontWeight: 600 } }, a.name), el("div", { class: "sub" }, a.method === "steam" ? "Signed in through Steam" : "Using a Steam Web API key")))
       : null,
     signedIn ? item(ICON.library, "Refresh library", refreshLibrary) : item(ICON.login, "Sign in through Steam", signInFromBrowse),
+    // The app's Steam session can go stale (no cart, no sync with other devices): a fresh sign-in fixes it.
+    signedIn && a.method === "steam" && !isWeb ? item(ICON.login, "Sign in again", signInFromBrowse) : null,
     signedIn ? item(ICON.external, "View Steam profile", () => api.openExternal(`https://steamcommunity.com/profiles/${a.steamid}/`)) : null,
     item(ICON.refresh, "Refresh deals", () => loadAll({ force: true })),
     item(ICON.settings, "Settings", openSettings),

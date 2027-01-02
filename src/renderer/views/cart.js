@@ -35,7 +35,26 @@ export function cartBadge(appid) {
   const st = state.sync?.status?.[appid];
   const waiting = isWeb && !state.sync?.pcOnline ? "Waiting for your PC" : "Adding to your Steam cart…";
   const [label, cls, icon] = st && STATUS_LABELS[st.s] ? STATUS_LABELS[st.s] : [waiting, "wait", ICON.sync];
+  if (st?.s === "needs_steam") return signInBadge(label, cls, icon);
   return el("span", { class: `cart-badge ${cls}`, title: st?.msg || "", html: icon }, el("span", {}, label));
+}
+
+/**
+ * "Needs Steam sign-in": a button. In the app it signs in to Steam again (a clean session); on the website, which
+ * can't sign the PC in, it says where to do it.
+ */
+function signInBadge(label, cls, icon) {
+  const tip = isWeb ? "Your PC's Steam Deals app needs you to sign in to Steam again. Click for how." : "Sign in to Steam again so games can go into your cart";
+  return el("button", {
+    class: `cart-badge ${cls} cart-badge-action`,
+    title: tip,
+    html: icon,
+    onclick: (e) => {
+      e.stopPropagation();
+      if (isWeb) toast("On your PC, open Steam Deals (it may be in the tray next to the clock), click your name at the top right and choose Sign in again. Games then go into your Steam cart by themselves.", { timeout: 12000 });
+      else signInFromBrowse();
+    },
+  }, el("span", {}, label));
 }
 
 const OVER_LIMIT_TEXT =
@@ -58,6 +77,10 @@ function syncLine() {
   }
   if (s.paused) line.textContent = "Syncing with your other devices is paused (tray menu). Changes made there wait until you resume.";
   else if (s.overLimit) line.textContent = OVER_LIMIT_TEXT;
+  else if (!s.paired && s.linkError) {
+    line.textContent = `Couldn't connect to your other devices: ${s.linkError}. Trying again every few minutes. `;
+    line.append(el("button", { class: "btn btn-sm", title: "Sign in to Steam again with a fresh session", onclick: signInFromBrowse }, "Sign in to Steam again"));
+  }
   else if (s.lastError) line.textContent = `Last sync problem: ${s.lastError}`;
   else if (s.paired && s.lastPoll) line.textContent = `Shared with your other devices · checked ${timeAgo(s.lastPoll)}${subtotal}`;
   else if (s.subtotal) line.textContent = `Steam cart subtotal ${s.subtotal}`;
